@@ -45,9 +45,13 @@ jobs:
 
   deploy:
     name: Deploy and verify Papier QA
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/qa/workstream-delivery-20261211' && github.event_name != 'pull_request'
     needs: checks
     runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      statuses: read
     environment: cobalt-workstream-qa-20261211
     services:
       postgres:
@@ -88,14 +92,16 @@ jobs:
           tar -xzf qa-release/papier.tar.gz
           npm run db:migrate
           npm run db:check
-          export WORKSTREAM_QA_SMOKE_TOKEN="$(openssl rand -hex 24)"
+          WORKSTREAM_QA_SMOKE_TOKEN="$(openssl rand -hex 24)"
+          export WORKSTREAM_QA_SMOKE_TOKEN
           echo "::add-mask::$WORKSTREAM_QA_SMOKE_TOKEN"
           export PAPIER_AUTH_TOKENS="{\"$WORKSTREAM_QA_SMOKE_TOKEN\":\"workstream-qa\"}"
           ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3000 > qa-release/server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           export WORKSTREAM_QA_URL=http://127.0.0.1:3000
-          export WORKSTREAM_QA_ARCHIVE_HASH="$(cut -d' ' -f1 qa-release/papier.sha256)"
+          WORKSTREAM_QA_ARCHIVE_HASH="$(cut -d' ' -f1 qa-release/papier.sha256)"
+          export WORKSTREAM_QA_ARCHIVE_HASH
           node scripts/workstream-qa-smoke.mjs > qa-release/deployment-proof.json
           cat qa-release/deployment-proof.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -103,3 +109,27 @@ jobs:
           name: papier-proof-${{ github.run_attempt }}
           path: qa-release/deployment-proof.json
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: papier-retained-request-${{ github.run_attempt }}
+          path: qa-release/deployment-proof.json
+          retention-days: 7
+      - name: Require retained QA deployment acknowledgement
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          context="cobalt-qa-retained/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          expected="sha256:$(cut -d' ' -f1 qa-release/papier.sha256)"
+          for ((poll = 0; poll < 90; poll++)); do
+            acknowledgement="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses" --paginate --slurp |
+              jq -c --arg context "$context" '[.[][] | select(.context == $context)] | first // empty')"
+            if [[ -n "$acknowledgement" ]] &&
+              jq -e --arg expected "$expected" '.state == "success" and .description == $expected' <<< "$acknowledgement" >/dev/null; then
+              echo "Retained QA verified $GITHUB_SHA on run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT ($expected)." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "No retained QA success receipt for the exact release archive." >&2
+          exit 1
