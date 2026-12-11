@@ -77,8 +77,8 @@ describe("NotesPage", () => {
   it("keeps the exact search name and placeholder while filtering and clearing", () => {
     render(<NotesPage />);
     const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search notes", exact: true });
-    const existing = () => screen.queryByRole("button", { name: /^Existing / });
-    const shopping = () => screen.queryByRole("button", { name: /^Shopping / });
+    const existing = () => screen.queryByText("Existing", { selector: ".note-card-title", exact: true })?.closest("button.note-card") ?? null;
+    const shopping = () => screen.queryByText("Shopping", { selector: ".note-card-title", exact: true })?.closest("button.note-card") ?? null;
     const assertRestored = () => {
       expect(existing()).toBeTruthy();
       expect(shopping()).toBeTruthy();
