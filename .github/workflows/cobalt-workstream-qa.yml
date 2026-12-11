@@ -71,6 +71,8 @@ jobs:
       DATABASE_URL: postgresql://papier_qa:local_ci_only@127.0.0.1:5432/papier_qa
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: '26.5.0'
@@ -83,9 +85,13 @@ jobs:
       - name: Verify the build archive and run the actual production application
         shell: bash
         run: |
-          if [ -f .cobalt/workstream-qa-retry-deployment ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then
-            echo "Intentional QA deployment failure on attempt one."
-            exit 1
+          retry_marker=.cobalt/workstream-qa-retry-deployment
+          if [[ "$GITHUB_RUN_ATTEMPT" == 1 && -f "$retry_marker" ]]; then
+            parent="$(git rev-parse --verify "${GITHUB_SHA}^1")"
+            if ! git cat-file -e "$parent:$retry_marker" 2>/dev/null; then
+              echo "Intentional QA deployment failure on attempt one of the marker's introducing revision."
+              exit 1
+            fi
           fi
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           (cd qa-release && sha256sum --check papier.sha256)
