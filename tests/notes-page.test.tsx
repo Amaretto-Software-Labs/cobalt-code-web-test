@@ -76,7 +76,7 @@ describe("NotesPage", () => {
 
   it("keeps the exact search name and placeholder while filtering and clearing", () => {
     render(<NotesPage />);
-    const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search notes", exact: true });
+    const search = screen.getByRole<HTMLInputElement>("textbox", { name: /^Search notes$/ });
     const existing = () => screen.queryByText("Existing", { selector: ".note-card-title", exact: true })?.closest("button.note-card") ?? null;
     const shopping = () => screen.queryByText("Shopping", { selector: ".note-card-title", exact: true })?.closest("button.note-card") ?? null;
     const assertRestored = () => {
@@ -91,7 +91,7 @@ describe("NotesPage", () => {
 
     for (const query of ["  eXiStInG  ", "  tExT  "]) {
       fireEvent.change(search, { target: { value: query } });
-      expect(screen.getByRole("textbox", { name: "Search notes", exact: true })).toBe(search);
+      expect(screen.getByRole("textbox", { name: /^Search notes$/ })).toBe(search);
       expect(search.value).toBe(query);
       expect(search.placeholder).toBe("Search notes");
       expect(existing()).toBeTruthy();
@@ -102,10 +102,10 @@ describe("NotesPage", () => {
     expect(existing()).toBeNull();
     expect(shopping()).toBeNull();
     expect(screen.getByText('No notes match “no-match”')).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Clear search", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Clear search$/ }));
     expect(search.value).toBe("");
     assertRestored();
-    expect(screen.queryByRole("button", { name: "Clear search", exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Clear search$/ })).toBeNull();
 
     fireEvent.change(search, { target: { value: "COFFEE" } });
     expect(existing()).toBeNull();
@@ -113,7 +113,7 @@ describe("NotesPage", () => {
     fireEvent.change(search, { target: { value: "" } });
     assertRestored();
     expect(search.value).toBe("");
-    expect(screen.queryByRole("button", { name: "Clear search", exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Clear search$/ })).toBeNull();
     fireEvent.change(search, { target: { value: "   " } });
     assertRestored();
   });
