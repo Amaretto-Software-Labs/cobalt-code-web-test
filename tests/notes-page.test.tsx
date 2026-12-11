@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import NotesPage from "@/app/page";
 
@@ -39,7 +39,7 @@ vi.mock("@/hooks/use-theme", () => ({
 }));
 
 describe("NotesPage", () => {
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   beforeEach(() => {
     state.authenticationRequired = false;
@@ -69,5 +69,65 @@ describe("NotesPage", () => {
 
     expect(update).toHaveBeenCalledWith(state.note.id, { body: "A longer note" });
     expect(screen.getByText("13 characters")).toBeTruthy();
+  });
+});
+
+// Editing-context acceptance is deliberately not claimed by this first review head.
+describe("search shortcut", () => {
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  it("focuses search from body and buttons with either modifier and either K case", () => {
+    render(<NotesPage />);
+    const search = screen.getByPlaceholderText("Search notes");
+    const button = screen.getByRole("button", { name: "Delete note" });
+    for (const target of [document.body, button]) {
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+        for (const key of ["k", "K"]) {
+          (document.activeElement as HTMLElement)?.blur();
+          target.focus();
+          expect(fireEvent.keyDown(target, { key, ...modifier })).toBe(false);
+          expect(document.activeElement).toBe(search);
+        }
+      }
+    }
+  });
+
+  it("leaves unrelated combinations and already prevented events alone", () => {
+    render(<NotesPage />);
+    const button = screen.getByRole("button", { name: "Delete note" });
+    button.focus();
+    for (const keys of [
+      { key: "k" }, { key: "x", ctrlKey: true }, { key: "x", metaKey: true },
+      { key: "k", ctrlKey: true, metaKey: true },
+      ...["ctrlKey", "metaKey"].flatMap(modifier =>
+        ["altKey", "shiftKey"].map(extra => ({ key: "k", [modifier]: true, [extra]: true }))),
+    ]) {
+      expect(fireEvent.keyDown(button, keys)).toBe(true);
+      expect(document.activeElement).toBe(button);
+    }
+    const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true });
+    event.preventDefault();
+    button.dispatchEvent(event);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("retains query, filters, clears, and removes listeners across remounts", () => {
+    const first = render(<NotesPage />);
+    const search = screen.getByPlaceholderText("Search notes") as HTMLInputElement;
+    fireEvent.change(search, { target: { value: "missing-query" } });
+    expect(screen.getByText('No notes match “missing-query”')).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true });
+    expect(search.value).toBe("missing-query");
+    fireEvent.click(screen.getByLabelText("Clear search"));
+    expect(search.value).toBe("");
+    const oldFocus = vi.spyOn(search, "focus");
+    first.unmount();
+    expect(fireEvent.keyDown(document.body, { key: "k", ctrlKey: true })).toBe(true);
+    expect(oldFocus).not.toHaveBeenCalled();
+    render(<NotesPage />);
+    const focus = vi.spyOn(screen.getByPlaceholderText("Search notes"), "focus");
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(oldFocus).not.toHaveBeenCalled();
   });
 });
