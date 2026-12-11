@@ -21,7 +21,7 @@ const update = vi.hoisted(() => vi.fn((id: string, changes: { body?: string }) =
 
 vi.mock("@/hooks/use-notes", () => ({
   useNotes: () => ({
-    notes: [state.note],
+    notes: [state.note, { ...state.note, id: "second", title: "Shopping", body: "Coffee beans", updatedAt: state.note.updatedAt + 1 }],
     activeId: state.note.id,
     setActiveId: vi.fn(),
     ready: true,
@@ -39,7 +39,11 @@ vi.mock("@/hooks/use-theme", () => ({
 }));
 
 describe("NotesPage", () => {
-  afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
 
   beforeEach(() => {
     state.authenticationRequired = false;
@@ -70,6 +74,51 @@ describe("NotesPage", () => {
     expect(update).toHaveBeenCalledWith(state.note.id, { body: "A longer note" });
     expect(screen.getByText("13 characters")).toBeTruthy();
   });
+
+  it("keeps the exact search name and placeholder while filtering and clearing", () => {
+    render(<NotesPage />);
+    const search = screen.getByRole<HTMLInputElement>("textbox", { name: /^Search notes$/ });
+    const existing = () => screen.queryByText("Existing", { selector: ".note-card-title", exact: true })?.closest("button.note-card") ?? null;
+    const shopping = () => screen.queryByText("Shopping", { selector: ".note-card-title", exact: true })?.closest("button.note-card") ?? null;
+    const assertRestored = () => {
+      expect(existing()).toBeTruthy();
+      expect(shopping()).toBeTruthy();
+      expect(shopping()!.compareDocumentPosition(existing()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    };
+    expect(search.value).toBe("");
+    expect(search.type).toBe("text");
+    expect(search.placeholder).toBe("Search notes");
+    assertRestored();
+
+    for (const query of ["  eXiStInG  ", "  tExT  "]) {
+      fireEvent.change(search, { target: { value: query } });
+      expect(screen.getByRole("textbox", { name: /^Search notes$/ })).toBe(search);
+      expect(search.value).toBe(query);
+      expect(search.placeholder).toBe("Search notes");
+      expect(existing()).toBeTruthy();
+      expect(shopping()).toBeNull();
+    }
+
+    fireEvent.change(search, { target: { value: "no-match" } });
+    expect(existing()).toBeNull();
+    expect(shopping()).toBeNull();
+    expect(screen.getByText('No notes match “no-match”')).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Clear search$/ }));
+    expect(search.value).toBe("");
+    assertRestored();
+    expect(screen.queryByRole("button", { name: /^Clear search$/ })).toBeNull();
+
+    fireEvent.change(search, { target: { value: "COFFEE" } });
+    expect(existing()).toBeNull();
+    expect(shopping()).toBeTruthy();
+    fireEvent.change(search, { target: { value: "" } });
+    assertRestored();
+    expect(search.value).toBe("");
+    expect(screen.queryByRole("button", { name: /^Clear search$/ })).toBeNull();
+    fireEvent.change(search, { target: { value: "   " } });
+    assertRestored();
+  });
+
 });
 
 describe("search shortcut", () => {
