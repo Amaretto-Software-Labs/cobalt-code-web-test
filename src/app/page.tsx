@@ -36,6 +36,14 @@ export default function NotesPage() {
     const focusSearch = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key.toLowerCase() !== "k" ||
           event.ctrlKey === event.metaKey || event.altKey || event.shiftKey) return;
+      const target = event.target;
+      if (target instanceof Element) {
+        if (target.closest("input, textarea, select")) return;
+        const editable = target.closest(
+          '[contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i], [contenteditable="false" i]',
+        );
+        if (editable && editable.getAttribute("contenteditable")?.toLowerCase() !== "false") return;
+      }
       const search = searchRef.current;
       if (!search) return;
       search.focus();

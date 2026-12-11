@@ -72,7 +72,6 @@ describe("NotesPage", () => {
   });
 });
 
-// Editing-context acceptance is deliberately not claimed by this first review head.
 describe("search shortcut", () => {
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -89,6 +88,38 @@ describe("search shortcut", () => {
           expect(document.activeElement).toBe(search);
         }
       }
+    }
+  });
+
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Command", { metaKey: true }],
+  ] as const)("leaves editors in control of %s+K", (_name, modifier) => {
+    const handleKeyDown = vi.fn();
+    render(
+      <>
+        <NotesPage />
+        <select aria-label="Test select"><option>Option</option></select>
+        <div contentEditable tabIndex={0} aria-label="Test editor">
+          <span tabIndex={0} aria-label="Nested editable target" />
+        </div>
+      </>,
+    );
+
+    const editors = [
+      screen.getByPlaceholderText("Search notes"),
+      ...["Note title", "Note body", "Test select", "Test editor", "Nested editable target"]
+        .map((label) => screen.getByLabelText(label)),
+    ];
+    for (const editor of editors) {
+      editor.addEventListener("keydown", handleKeyDown, { once: true });
+      editor.focus();
+      expect(document.activeElement).toBe(editor);
+      handleKeyDown.mockClear();
+
+      expect(fireEvent.keyDown(editor, { key: "k", ...modifier })).toBe(true);
+      expect(document.activeElement).toBe(editor);
+      expect(handleKeyDown).toHaveBeenCalledTimes(1);
     }
   });
 
