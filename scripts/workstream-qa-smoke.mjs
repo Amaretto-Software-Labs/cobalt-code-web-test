@@ -29,7 +29,7 @@ assert.equal((await (await request("/api/openapi")).json()).info.title, "Papier 
 
 const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
 const title = `QA revision ${revision}`;
-const created = await request("/api/notes", { method: "POST", headers, body: JSON.stringify({ title, body: "Deployment smoke" }) });
+const created = await request("/api/notes", { method: "POST", headers, body: JSON.stringify({ title, body: "Deployment smoke", color: "coral" }) });
 assert.equal(created.status, 201);
 const note = await created.json();
 const notes = await (await request("/api/notes", { headers })).json();
