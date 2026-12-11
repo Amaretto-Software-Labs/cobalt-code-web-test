@@ -1,0 +1,4 @@
+QA only: issue #50, approved spec d7a206d7-7159-41b8-8ee8-75dc3b0ac950 revision 1.
+The existing QA deployment job deliberately fails its first attempt.
+Retry only the exact merged SHA in cobalt-workstream-qa-20261211.
+Never merge this marker to main or use production.
