@@ -122,7 +122,39 @@ describe("NotesPage", () => {
 });
 
 describe("search shortcut", () => {
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Command", { metaKey: true }],
+  ] as const)("opens the mobile sidebar and focuses search with %s+K", (_name, modifier) => {
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({
+      matches: query === "(max-width: 760px)",
+    }) as MediaQueryList);
+    render(<NotesPage />);
+    const openSidebar = screen.getByRole("button", { name: "Open sidebar" });
+    const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search notes" });
+
+    expect(screen.queryByRole("button", { name: "Close notes" })).toBeNull();
+    fireEvent.change(search, { target: { value: "retained query" } });
+    openSidebar.focus();
+    expect(fireEvent.keyDown(openSidebar, { key: "k", ...modifier })).toBe(false);
+    expect(screen.getByRole("button", { name: "Close notes" })).toBeTruthy();
+    expect(document.activeElement).toBe(search);
+
+    expect(search.value).toBe("retained query");
+    expect(search.closest("aside")?.classList.contains("sidebar-open")).toBe(true);
+    fireEvent.change(search, { target: { value: "mobile query" } });
+    expect(screen.getByText('No notes match “mobile query”')).toBeTruthy();
+  });
 
   it("focuses search from body and buttons with either modifier and either K case", () => {
     render(<NotesPage />);
@@ -144,6 +176,7 @@ describe("search shortcut", () => {
     ["Control", { ctrlKey: true }],
     ["Command", { metaKey: true }],
   ] as const)("leaves editors in control of %s+K", (_name, modifier) => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: true } as MediaQueryList);
     const handleKeyDown = vi.fn();
     render(
       <>
@@ -169,6 +202,7 @@ describe("search shortcut", () => {
       expect(fireEvent.keyDown(editor, { key: "k", ...modifier })).toBe(true);
       expect(document.activeElement).toBe(editor);
       expect(handleKeyDown).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("button", { name: "Close notes" })).toBeNull();
     }
   });
 

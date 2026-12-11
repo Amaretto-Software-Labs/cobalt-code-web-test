@@ -46,8 +46,10 @@ export default function NotesPage() {
       }
       const search = searchRef.current;
       if (!search) return;
-      search.focus();
-      if (document.activeElement === search) event.preventDefault();
+      search.focus({ preventScroll: true });
+      if (document.activeElement !== search) return;
+      if (window.matchMedia("(max-width: 760px)").matches) setSidebarOpen(true);
+      event.preventDefault();
     };
     window.addEventListener("keydown", focusSearch);
     return () => window.removeEventListener("keydown", focusSearch);
