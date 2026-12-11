@@ -25,6 +25,9 @@ jobs:
       - run: npm test
       - name: Build Papier and package the exact revision
         shell: bash
+        env:
+          DATABASE_URL: postgresql://papier_qa:local_ci_only@127.0.0.1:5432/papier_qa
+          NEXT_TELEMETRY_DISABLED: '1'
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test ! -f .cobalt/workstream-qa-fail-checks
