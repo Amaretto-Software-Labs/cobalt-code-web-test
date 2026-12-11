@@ -1,0 +1,102 @@
+name: Cobalt Workstream QA
+
+on:
+  pull_request:
+    branches: [qa/workstream-delivery-20261211]
+  push:
+    branches: [qa/workstream-delivery-20261211]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Workstream QA checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.5.0'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Build Papier and package the exact revision
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -f .cobalt/workstream-qa-fail-checks
+          mkdir -p public qa-release
+          node -e 'console.log(JSON.stringify({ revision: process.env.GITHUB_SHA, runId: process.env.GITHUB_RUN_ID, attempt: Number(process.env.GITHUB_RUN_ATTEMPT) }))' > public/workstream-qa-revision.json
+          npm run build
+          tar --exclude=.next/cache --exclude=.next/diagnostics -czf qa-release/papier.tar.gz .next public
+          (cd qa-release && sha256sum papier.tar.gz > papier.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: papier-${{ github.sha }}
+          path: qa-release/
+          overwrite: true
+          retention-days: 7
+
+  deploy:
+    name: Deploy and verify Papier QA
+    if: github.event_name != 'pull_request'
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: cobalt-workstream-qa-20261211
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: papier_qa
+          POSTGRES_USER: papier_qa
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U papier_qa"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://papier_qa:local_ci_only@127.0.0.1:5432/papier_qa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.5.0'
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: papier-${{ github.sha }}
+          path: qa-release/
+      - name: Verify the build archive and run the actual production application
+        shell: bash
+        run: |
+          if [ -f .cobalt/workstream-qa-retry-deployment ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then
+            echo "Intentional QA deployment failure on attempt one."
+            exit 1
+          fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          (cd qa-release && sha256sum --check papier.sha256)
+          tar -xzf qa-release/papier.tar.gz
+          npm run db:migrate
+          npm run db:check
+          export WORKSTREAM_QA_SMOKE_TOKEN="$(openssl rand -hex 24)"
+          echo "::add-mask::$WORKSTREAM_QA_SMOKE_TOKEN"
+          export PAPIER_AUTH_TOKENS="{\"$WORKSTREAM_QA_SMOKE_TOKEN\":\"workstream-qa\"}"
+          ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3000 > qa-release/server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          export WORKSTREAM_QA_URL=http://127.0.0.1:3000
+          export WORKSTREAM_QA_ARCHIVE_HASH="$(cut -d' ' -f1 qa-release/papier.sha256)"
+          node scripts/workstream-qa-smoke.mjs > qa-release/deployment-proof.json
+          cat qa-release/deployment-proof.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: papier-proof-${{ github.run_attempt }}
+          path: qa-release/deployment-proof.json
+          retention-days: 7
