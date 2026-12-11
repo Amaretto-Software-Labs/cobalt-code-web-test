@@ -100,7 +100,7 @@ export default function NotesPage() {
 
         <label className="search-box">
           <Search size={17} />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" aria-label="Search notes" />
           {query && <button onClick={() => setQuery("")} aria-label="Clear search"><X size={14} /></button>}
         </label>
 
