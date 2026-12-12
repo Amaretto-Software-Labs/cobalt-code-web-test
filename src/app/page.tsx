@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, FileText, Menu, Moon, Palette, Plus, Search, Sun, Trash2, X } from "lucide-react";
 import { NOTE_COLORS, type Note } from "@/domain/note";
 import { useNotes } from "@/hooks/use-notes";
@@ -25,11 +25,36 @@ export default function NotesPage() {
     loadMore, canRetry, authenticationRequired, authenticate, create, update, retryFailed, remove,
   } = useNotes();
   const { theme, toggleTheme } = useTheme();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [authToken, setAuthToken] = useState("");
   const localAuthToken = process.env.NEXT_PUBLIC_PAPIER_LOCAL_TOKEN;
+
+  useEffect(() => {
+    if (confirmingDelete) return;
+    const focusSearch = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key.toLowerCase() !== "k" ||
+          event.ctrlKey === event.metaKey || event.altKey || event.shiftKey) return;
+      const target = event.target;
+      if (target instanceof Element) {
+        if (target.closest("input, textarea, select")) return;
+        const editable = target.closest(
+          '[contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i], [contenteditable="false" i]',
+        );
+        if (editable && editable.getAttribute("contenteditable")?.toLowerCase() !== "false") return;
+      }
+      const search = searchRef.current;
+      if (!search) return;
+      search.focus({ preventScroll: true });
+      if (document.activeElement !== search) return;
+      if (window.matchMedia("(max-width: 760px)").matches) setSidebarOpen(true);
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, [confirmingDelete]);
 
   useEffect(() => {
     if (!confirmingDelete) return;
@@ -100,7 +125,7 @@ export default function NotesPage() {
 
         <label className="search-box">
           <Search size={17} />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" aria-label="Search notes" aria-keyshortcuts="Control+K Meta+K" />
+          <input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" aria-label="Search notes" aria-keyshortcuts="Control+K Meta+K" />
           {query && <button onClick={() => setQuery("")} aria-label="Clear search"><X size={14} /></button>}
         </label>
         <p className="search-shortcut-hint">Ctrl+K / Cmd+K</p>
