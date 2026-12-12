@@ -156,6 +156,22 @@ describe("search shortcut", () => {
     expect(screen.getByText('No notes match “mobile query”')).toBeTruthy();
   });
 
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Command", { metaKey: true }],
+  ] as const)("keeps focus and default handling in the delete confirmation for %s+K", (_name, modifier) => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: true } as MediaQueryList);
+    render(<NotesPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete note" }));
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+
+    expect(fireEvent.keyDown(cancel, { key: "k", ...modifier })).toBe(true);
+    expect(document.activeElement).toBe(cancel);
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Close notes" })).toBeNull();
+  });
+
   it("focuses search from body and buttons with either modifier and either K case", () => {
     render(<NotesPage />);
     const search = screen.getByPlaceholderText("Search notes");

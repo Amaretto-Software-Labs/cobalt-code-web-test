@@ -33,6 +33,7 @@ export default function NotesPage() {
   const localAuthToken = process.env.NEXT_PUBLIC_PAPIER_LOCAL_TOKEN;
 
   useEffect(() => {
+    if (confirmingDelete) return;
     const focusSearch = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key.toLowerCase() !== "k" ||
           event.ctrlKey === event.metaKey || event.altKey || event.shiftKey) return;
@@ -53,7 +54,7 @@ export default function NotesPage() {
     };
     window.addEventListener("keydown", focusSearch);
     return () => window.removeEventListener("keydown", focusSearch);
-  }, []);
+  }, [confirmingDelete]);
 
   useEffect(() => {
     if (!confirmingDelete) return;
