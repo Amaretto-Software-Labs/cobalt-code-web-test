@@ -42,6 +42,7 @@ describe("NotesPage", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   beforeEach(() => {
@@ -118,4 +119,145 @@ describe("NotesPage", () => {
     assertRestored();
   });
 
+});
+
+describe("search shortcut", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Command", { metaKey: true }],
+  ] as const)("opens the mobile sidebar and focuses search with %s+K", (_name, modifier) => {
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({
+      matches: query === "(max-width: 760px)",
+    }) as MediaQueryList);
+    render(<NotesPage />);
+    const openSidebar = screen.getByRole("button", { name: "Open sidebar" });
+    const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search notes" });
+
+    expect(screen.queryByRole("button", { name: "Close notes" })).toBeNull();
+    fireEvent.change(search, { target: { value: "retained query" } });
+    openSidebar.focus();
+    expect(fireEvent.keyDown(openSidebar, { key: "k", ...modifier })).toBe(false);
+    expect(screen.getByRole("button", { name: "Close notes" })).toBeTruthy();
+    expect(document.activeElement).toBe(search);
+
+    expect(search.value).toBe("retained query");
+    expect(search.closest("aside")?.classList.contains("sidebar-open")).toBe(true);
+    fireEvent.change(search, { target: { value: "mobile query" } });
+    expect(screen.getByText('No notes match “mobile query”')).toBeTruthy();
+  });
+
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Command", { metaKey: true }],
+  ] as const)("keeps focus and default handling in the delete confirmation for %s+K", (_name, modifier) => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: true } as MediaQueryList);
+    render(<NotesPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete note" }));
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+
+    expect(fireEvent.keyDown(cancel, { key: "k", ...modifier })).toBe(true);
+    expect(document.activeElement).toBe(cancel);
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Close notes" })).toBeNull();
+  });
+
+  it("focuses search from body and buttons with either modifier and either K case", () => {
+    render(<NotesPage />);
+    const search = screen.getByPlaceholderText("Search notes");
+    const button = screen.getByRole("button", { name: "Delete note" });
+    for (const target of [document.body, button]) {
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+        for (const key of ["k", "K"]) {
+          (document.activeElement as HTMLElement)?.blur();
+          target.focus();
+          expect(fireEvent.keyDown(target, { key, ...modifier })).toBe(false);
+          expect(document.activeElement).toBe(search);
+        }
+      }
+    }
+  });
+
+  it.each([
+    ["Control", { ctrlKey: true }],
+    ["Command", { metaKey: true }],
+  ] as const)("leaves editors in control of %s+K", (_name, modifier) => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: true } as MediaQueryList);
+    const handleKeyDown = vi.fn();
+    render(
+      <>
+        <NotesPage />
+        <select aria-label="Test select"><option>Option</option></select>
+        <div contentEditable tabIndex={0} aria-label="Test editor">
+          <span tabIndex={0} aria-label="Nested editable target" />
+        </div>
+      </>,
+    );
+
+    const editors = [
+      screen.getByPlaceholderText("Search notes"),
+      ...["Note title", "Note body", "Test select", "Test editor", "Nested editable target"]
+        .map((label) => screen.getByLabelText(label)),
+    ];
+    for (const editor of editors) {
+      editor.addEventListener("keydown", handleKeyDown, { once: true });
+      editor.focus();
+      expect(document.activeElement).toBe(editor);
+      handleKeyDown.mockClear();
+
+      expect(fireEvent.keyDown(editor, { key: "k", ...modifier })).toBe(true);
+      expect(document.activeElement).toBe(editor);
+      expect(handleKeyDown).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("button", { name: "Close notes" })).toBeNull();
+    }
+  });
+
+  it("leaves unrelated combinations and already prevented events alone", () => {
+    render(<NotesPage />);
+    const button = screen.getByRole("button", { name: "Delete note" });
+    button.focus();
+    for (const keys of [
+      { key: "k" }, { key: "x", ctrlKey: true }, { key: "x", metaKey: true },
+      { key: "k", ctrlKey: true, metaKey: true },
+      ...["ctrlKey", "metaKey"].flatMap(modifier =>
+        ["altKey", "shiftKey"].map(extra => ({ key: "k", [modifier]: true, [extra]: true }))),
+    ]) {
+      expect(fireEvent.keyDown(button, keys)).toBe(true);
+      expect(document.activeElement).toBe(button);
+    }
+    const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true });
+    event.preventDefault();
+    button.dispatchEvent(event);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("retains query, filters, clears, and removes listeners across remounts", () => {
+    const first = render(<NotesPage />);
+    const search = screen.getByPlaceholderText("Search notes") as HTMLInputElement;
+    fireEvent.change(search, { target: { value: "missing-query" } });
+    expect(screen.getByText('No notes match “missing-query”')).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "k", metaKey: true });
+    expect(search.value).toBe("missing-query");
+    fireEvent.click(screen.getByLabelText("Clear search"));
+    expect(search.value).toBe("");
+    const oldFocus = vi.spyOn(search, "focus");
+    first.unmount();
+    expect(fireEvent.keyDown(document.body, { key: "k", ctrlKey: true })).toBe(true);
+    expect(oldFocus).not.toHaveBeenCalled();
+    render(<NotesPage />);
+    const focus = vi.spyOn(screen.getByPlaceholderText("Search notes"), "focus");
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(oldFocus).not.toHaveBeenCalled();
+  });
 });
