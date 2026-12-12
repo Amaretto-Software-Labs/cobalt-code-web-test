@@ -125,9 +125,10 @@ export default function NotesPage() {
 
         <label className="search-box">
           <Search size={17} />
-          <input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" aria-label="Search notes" />
+          <input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" aria-label="Search notes" aria-keyshortcuts="Control+K Meta+K" />
           {query && <button onClick={() => setQuery("")} aria-label="Clear search"><X size={14} /></button>}
         </label>
+        <p className="search-shortcut-hint">Ctrl+K / Cmd+K</p>
 
         <div className="section-heading">
           <span>Notes</span>

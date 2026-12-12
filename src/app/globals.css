@@ -127,11 +127,13 @@ button { color: inherit; }
 .new-note-button:hover { background: var(--primary-button-hover); transform: translateY(-1px); }
 .shortcut { margin-left: auto; border: 1px solid var(--primary-button-detail-border); border-radius: 5px; padding: 2px 7px; color: var(--primary-button-detail); font-size: 11px; }
 
-.search-box { display: flex; align-items: center; gap: 9px; height: 40px; margin: 17px 2px 27px; padding: 0 11px; border: 1px solid transparent; border-radius: 9px; color: var(--muted); transition: border .16s, background .16s; }
+.search-box { display: flex; align-items: center; gap: 9px; height: 40px; margin: 17px 2px 0; padding: 0 11px; border: 1px solid transparent; border-radius: 9px; color: var(--muted); transition: border .16s, background .16s; }
 .search-box:focus-within { border-color: var(--line); background: var(--surface-focus); }
 .search-box input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 13px; }
 .search-box input::placeholder { color: var(--muted-soft); }
 .search-box button { display: grid; place-items: center; border: 0; background: none; color: var(--muted); cursor: pointer; }
+
+.search-shortcut-hint { margin: 4px 14px 18px; color: var(--ink-soft); font-size: 12px; line-height: 1.5; }
 
 .section-heading { display: flex; justify-content: space-between; padding: 0 8px 11px; color: var(--muted-soft); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .note-list { min-height: 0; flex: 1; overflow-y: auto; }
